@@ -54,3 +54,28 @@ time{font-size:.87rem}.utility{gap:6px}
 }
 @media(max-width:350px){#auto span{display:none} #auto{width:36px}}
 @media(max-height:500px){:root{--top:12px}.bottom{bottom:10px}.dock{padding:4px 9px}#types button{width:38px;height:38px}#hint{display:none}.time{display:none}.brand svg{width:32px}#auto{height:39px}}
+
+/* Firework picker */
+#palette{pointer-events:auto;position:absolute;bottom:calc(100% + 13px);width:min(452px,94vw);max-height:calc(100dvh - 168px);overflow:auto;background:linear-gradient(140deg,#201f2af5,#100e1aea);border:1px solid #ffe4bf47;border-radius:24px;backdrop-filter:blur(20px);padding:12px 16px 16px;box-shadow:0 10px 50px #0007}
+#palette .head,.row,.colors,.extras{display:flex;align-items:center;justify-content:space-between}
+.head strong{font:500 1.15rem "Songti SC",serif;letter-spacing:.13em;color:var(--gold)}
+.head button{font-size:1.45rem;width:34px;height:34px}
+.forms{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 14px}
+#palette button{border-radius:12px;border:1px solid transparent}
+.forms button,.extras button,.colors button{background:#ffffff0a;height:38px;font-size:.9rem}
+.forms button:before{content:'';width:7px;height:7px;background:var(--tone);border-radius:50%;box-shadow:0 0 7px var(--tone);margin-right:8px}
+#palette button[aria-pressed=true]{background:#ffda9e17;border-color:#ffd297aa;color:var(--gold)}
+#palette button:hover{background:#fff2}
+.row{border-top:1px solid #ffffff1c;padding-top:10px;margin-top:10px;color:#ccc6bf;font-size:.875rem;gap:12px}
+.colors,.extras{flex:1;gap:4px}
+.extras button{flex:1}
+.colors button{width:40px;height:34px}
+.colors button:not(:first-child){font-size:0;background:radial-gradient(circle,var(--tone) 0 8px,transparent 9px)!important}
+@media(max-width:720px){
+  #types button{width:min(10.5vw,44px);height:min(10.5vw,44px)}
+  #types{gap:3px}#types::after{margin:0 3px}
+  #palette{padding:10px;max-height:calc(100dvh - 152px)}
+  .forms button:before{margin-right:4px;width:5px;height:5px}
+  .row{gap:6px}.colors button{width:32px}.colors button:first-child{min-width:38px}
+}
+@media(max-height:510px){#palette{max-height:calc(100dvh - 92px)}}
