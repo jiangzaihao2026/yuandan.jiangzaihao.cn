@@ -115,7 +115,7 @@ function lunarDisc(){
     const z=Math.sqrt(z2), light=Math.max(0,x*sunX+z*sunZ);
     const maria=.9+.067*Math.sin(14*x+Math.sin(y*12))*Math.cos(y*9)+.05*Math.sin(27*y+18*x+2*Math.cos(18*x+9*y)+Math.sin(31*y))+.13*(seeded()-.5);
     const intensity=maria*(.06+1.17*light**.26);
-    tex.data.set([255*intensity,248*intensity+3,224*intensity+12,light>0?255:42],i*4);
+    tex.data.set([255*intensity,248*intensity+3,224*intensity+12,255*Math.min(1,light*27)],i*4);
   }
   g.putImageData(tex,0,0);return c;
 }
@@ -136,10 +136,11 @@ function nightSky(t){
   const radius=clamp(Math.min(W,H)*.021,8,23);
   for(let i=0;i<count;i++){
     const [x,y,s,p]=stars[i],px=x*W,py=y*ceiling;
-    if(Math.hypot(px-mx,py-my)<radius*1.2)continue;
     bg.globalAlpha=(.19+.41*s)*(.78+.22*Math.sin(t*(.55+s)+p))*(1-y*y*.84);
     bg.beginPath();bg.arc(px,py,.39+s*.54,0,TAU);bg.fill();
   }
+  // Only add light to the original sky. Never paint a dark lunar silhouette.
+  bg.globalCompositeOperation="screen";
   bg.globalAlpha=clamp(Math.min(u,1-u)*16,0,1);
   bg.translate(mx,my);bg.rotate(-.64+u*1.18);
   const halo=bg.createRadialGradient(0,0,0,0,0,radius*4.7);
