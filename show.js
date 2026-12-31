@@ -327,17 +327,22 @@ function renderSounds(){
       return Math.tanh(.67*(body+snap+roll));
     });
     if(i>=3)continue;
-    sample('lift'+i,1.1,(t,n,m,l)=>{
-      const hiss=(m-l)*.28+l*.8;
-      const whistle=Math.sin(TAU*((680+i*151)*t+290*t*t-172*t*t*t)+.36*Math.sin(63*t));
-      return (hiss+whistle*(i===2?.13:.046))*Math.sin(Math.PI*t/1.1)**.64;
+    sample('lift'+i,.48,(t,n,m,l)=>{
+      const phase=TAU*((805+i*86)*t+410*t*t-191*t*t*t)+.18*Math.sin(47*t);
+      const whistle=Math.sin(phase)+.075*Math.sin(phase*2+.48);
+      const envelope=(1-Math.exp(-62*t))*Math.exp(-6.3*t)*(1-t/.48);
+      return whistle*envelope+.24*(m-l)*Math.exp(-39*t);
     });
   }
   sample('swarm',1.94,(t,n,m,l)=>{
     const wave=Math.sin(TAU*(970*t+76*t*t)+13*Math.sin(t*41)+Math.sin(97*t));
     return (.37*wave+(m-l)*.8)*Math.sin(t*Math.PI/1.94)*(.6+.4*Math.sin(22*t));
   });
-  sample('launch',.38,(t,n,m,l)=>((l*4+m)+Math.sin(TAU*(89*t+1.4*(1-Math.exp(-68*t)))))*Math.exp(-t*17));
+  sample('launch',.19,(t,n,m,l)=>{
+    const snap=(.63*n+1.45*(m-l))*Math.exp(-115*t);
+    const thump=Math.sin(TAU*(143*t+1.28*(1-Math.exp(-94*t))));
+    return snap+(thump+.38*l)*Math.exp(-31*t);
+  });
   sample('pop',.16,(t,n,m,l)=>(m-l+.23*n)*Math.exp(-t*63)+l*Math.exp(-t*27));
   sample('rustle',2.8,(t,n,m,l)=>(m-l)*Math.sin(t*Math.PI/2.8)**.8*(.72+.2*Math.sin(24*t)));
   for(let i=0;i<2;i++)sample('bank'+i,7+i*1.7,(t,n,m,l,s)=>{
@@ -409,8 +414,13 @@ function shellSound(s,lift){
   const cut=7800-5680*depth;
   const near=1-depth;
   if(lift){
-    voice('launch',lag,.43*gain,(s.from-.5)*1.6,rand(.83,1.22),cut);
-    voice('lift'+([12,13,16].includes(id)?2:id%2),lag+.035,.18*gain,pan,1.1/s.duration*rand(.96,1.04),cut);
+    voice('launch',lag,.41*gain,(s.from-.5)*1.6,rand(.94,1.09),cut);
+    // One soft rising accent per fan, with a quieter mix for simultaneous launches.
+    if(!fan||s.ray===0){
+      const level=fan?.085:mode==='gala'?.037:.062;
+      const rate=clamp(1.02/s.duration,.89,1.18)*rand(.98,1.02);
+      voice('lift'+([12,13,16].includes(id)?2:id%2),lag+.022,level*gain,pan,rate,cut);
+    }
     return;
   }
   const heavy=[0,5,6,7,11].includes(id),soft=[4,10,13,16,17].includes(id);
