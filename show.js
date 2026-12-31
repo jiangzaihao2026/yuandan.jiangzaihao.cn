@@ -4,7 +4,9 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const styles=[
  ['金色垂柳','#ffb864','#ffe9b6'],['绯红牡丹','#ff3356','#ff948b'],['蓝紫星环','#738cff','#de9dff'],['翡翠菊花','#31ebbc','#cefff2'],['银白闪烁','#bedaff','#ffffff'],
  ['锦冠菊','#ffac46','#ffe298'],['多重芯','#ff617f','#63c5ff'],['棕榈','#ff9247','#fff3bb'],
- ['千轮菊','#ff8880','#ffe599'],['十字裂变','#82acff','#eceaff'],['落叶','#ffc976','#ffa558']
+ ['千轮菊','#ff8880','#ffe599'],['十字裂变','#82acff','#eceaff'],['落叶','#ffc976','#ffa558'],
+ ['马尾','#ffb55d','#fff4cf'],['蜂群','#ffcf47','#fff2ac'],['游鱼','#47dfeb','#adfff2'],
+ ['银蛛','#b7d4ff','#ffffff'],['爆裂金','#ff9c37','#ffdf8d'],['扇形彗星','#ff627d','#fff5d7'],['幽灵菊','#9967ff','#84edff']
 ];
 const palettes=[['原色'],['金','#ffad42','#fff0bc'],['红','#ff284c','#ffa38d'],['蓝','#538cff','#bdefff'],['绿','#29e69d','#aeffcf'],['紫','#b872ff','#ffd4ff'],['银','#bddaff','#ffffff']];
 let palette=0,accent=0;
@@ -187,7 +189,10 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 function resize(){
-  W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(3200000/(W*H)));
+  W=innerWidth;H=innerHeight;
+  panel.style.transform=W>980?'translateX(-15vw)':'';
+  panel.style.maxHeight=W<=980&&H>510?'min(53dvh, 460px)':'';
+  dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(3200000/(W*H)));
   [photo,sky].forEach(c=>{c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.getContext('2d').setTransform(dpr,0,0,dpr,0,0)});
   const aspect=1670/942,ratio=W/H;
   const w=Math.max(W,Math.min(W*2.22,H*aspect)),h=w/aspect;
@@ -237,7 +242,11 @@ function swatch(i){
 }
 function select(i){
   active=i;[...$('types').children].forEach((b,j)=>state(b,i===j));
-  refreshChoice();launch(rand(.35,.65),rand(.32,.52),i,1,true);next=now+3.2;dismiss();
+  refreshChoice();
+  const wide=W>980;
+  if(panel.hidden)launch(rand(.35,.65),rand(.32,.52),i,1,true);
+  else launch(wide?.74:.5,wide?.36:.255,i,wide?.78:.62,true);
+  next=now+3.2;dismiss();
 }
 logo();styles.slice(0,5).forEach((s,i)=>swatch(i));
 const more=document.createElement('button');
@@ -360,12 +369,41 @@ function stroke(x,y,X,Y,color,alpha,w){
 }
 function launch(x,y,type,size,manual=false,delay=0){
   resume();
-  if(shells.length>=10)shells.shift();
+  if(type===16){
+    // A shared launch point, with staggered comet tips along a shallow arc.
+    const width=Math.min(.33,scale*.39*size/W),center=clamp(x,width+.035,.965-width);
+    const height=clamp(y,.18,.58);
+    for(let i=-3;i<=3;i++){
+      const k=i/3;
+      shells.push({from:center,x:center+k*width,y:height+.19*k*k,type,size:size*.27,manual,
+        pal:manual?palette:0,extra:manual?accent:0,start:now+delay+.084*(i+3),duration:reduced?.4:1.21-.18*k*k});
+    }
+    shells=shells.slice(-18);return;
+  }
+  if(shells.length>=18)shells.shift();
   shells.push({x:clamp(x,.025,.975),y:clamp(y,.09,.79),from:clamp(x+rand(-.048,.048),.06,.96),type,size,manual,pal:manual?palette:0,extra:manual?accent:0,start:now+delay,duration:reduced?.32:rand(.78,1.08)});
 }
 function rocket(s){
   const u=(now-s.start)/s.duration;if(u<0)return true;
   if(u>=1){explode(s.x,s.y,s.type,s.size,0,s.pal,s.extra);boom(s.size,s.x);return false}
+  if(s.type===16){
+    const [,color,tip]=s.pal?palettes[s.pal]:styles[16];
+    let x,y;
+    for(let j=0;j<=30;j++){
+      const t=Math.max(0,u-j*.018),k=1-(1-t)**1.48;
+      const tx=W*(s.from+(s.x-s.from)*k),ty=horizon*(.976+(s.y-.976)*k);
+      if(!j){glow(tx,ty,19,color,.9);glow(tx,ty,6,tip,1)}
+      else{
+        const a=1-j/31;
+        stroke(x,y,tx,ty,color,a*a,2.6*a);
+        stroke(x,y,tx,ty,tip,a**3,1);
+        ctx.globalAlpha=a*.75;ctx.fillStyle=tip;
+        ctx.fillRect(tx+Math.sin(170*t)*j*.18,ty+j*j*.017,1.35,1.35);
+      }
+      x=tx;y=ty;
+    }
+    return true;
+  }
   let x=s.from*W,y=horizon;
   for(let i=0;i<=22;i++){
     const t=Math.max(0,u-i*.006),tx=W*(s.from+(s.x-s.from)*t)+Math.sin(t*10)*.7,
@@ -382,7 +420,9 @@ const profiles=[
  [146,3.35,1.03,1.28,.123],[186,1.65,.042,1.86,.078],[104,1.95,.14,1.7,.074],
  [160,2.03,.52,1.63,.089],[158,2.5,.08,1.7,.103],[278,3.04,.74,1.46,.135],
  [222,2.2,.27,1.7,.072],[10,2.55,.87,1.56,.128],[16,2.1,.16,1.6,.07],
- [26,1.86,.29,1.74,.08],[88,3.68,.085,1.93,.086]
+ [26,1.86,.29,1.74,.08],[88,3.68,.085,1.93,.086],
+ [126,2.58,.77,1.76,.213],[43,2.13,.18,1.52,.071],[36,2.92,.37,1.29,.049],
+ [19,1.91,.94,1.88,.081],[38,1.58,.32,1.82,.10],[25,1.15,.31,1.9,.12],[188,2.64,.076,1.49,.065]
 ];
 let mist=[];
 function explode(x,y,type,size,age=0,pal=0,extra=0){
@@ -430,16 +470,46 @@ function explode(x,y,type,size,age=0,pal=0,extra=0){
       cluster(dx*k,dy*k+gravity*split*split,split,4,.245,alt,true);
     }else if(type===10){
       star(dx*.78,dy*.55,z,color,{delay:rand(.06,.33),leaf:true});
+    }else if(type===11){
+      const spread=rand(-.65,.65);
+      star(spread*(.8+speed*.17)+tilt*.22,rand(-.41,.12)+spread*spread*.53,z*.52,color,
+        {life:rand(1.6,2.94),gravity:rand(.16,.25),power:rand(.55,1.05)});
+    }else if(type===12||type===13){
+      const bee=type===12;
+      star(dx*.82,dy*(bee?.82:.59),z,color,{loop:bee?.115:.18,rate:bee?rand(10,15):rand(3,5),
+        turn:i%2?1:-1,power:rand(.9,1.39)});
+    }else if(type===14){
+      const angle=TAU*(i+rand(-.19,.19))/n+tilt,reach=rand(.84,1.24);
+      for(let j=0;j<3;j++){
+        const arm=angle+j*.009;
+        star(Math.cos(arm)*reach,Math.sin(arm)*reach,z*.53,j?primary:alt,
+          {delay:0,drag,gravity,life:rand(1.48,2.04),power:j?.51:1.32});
+      }
+    }else if(type===15){
+      const split=rand(.62,1.43),k=1-Math.exp(-split*drag);
+      star(dx,dy,0,color,{drag,gravity,delay:0,life:split,tail:.27});
+      const ox=dx*k,oy=dy*k+gravity*split*split;
+      flashes.push({ox,oy,delay:split,color:alt});
+      for(let j=0;j<Math.round(8*quality);j++){
+        const angle=rand(0,TAU),reach=rand(.04,.15);
+        star(reach*Math.cos(angle),reach*Math.sin(angle),0,j%3?alt:primary,
+          {ox,oy,delay:split+rand(0,.065),life:rand(.14,.44),gravity:.24,tail:.046,drag:7,power:rand(.82,1.54)});
+      }
+    }else if(type===16){
+      star(dx*.66,dy*.64-.2,z,alt,{life:rand(.45,.89),power:.84});
+    }else if(type===17){
+      star(dx,dy,z,color,{delay:0,life:2.58,revive:1.02+(1+dy)*.44});
     }else{
       star(dx,dy,z*speed,color);
     }
   }
-  if(extra===4)for(let i=0;i<7;i++){
+  if(extra===4)for(let i=0;i<(type===16?2:7);i++){
     const a=i*TAU/7;cluster(.72*Math.cos(a),.72*Math.sin(a)+.16,rand(1.02,1.28),17,.192,alt);
   }
   const b={x,y,type,size,start:now-age,primary,alt,stars,flashes,wind,duration,extra};
-  blasts.push(b);if(blasts.length>8)blasts.shift();
-  mist.push({x,y,size,start:now-age,puffs:Array.from({length:22},()=>[rand(-.63,.48),rand(-.46,.36),rand(.18,.52)])});
+  blasts.push(b);if(blasts.length>14)blasts.shift();
+  if(type!==16&&blasts.filter(b=>b.type!==16).length>8)blasts.splice(blasts.findIndex(b=>b.type!==16),1);
+  mist.push({x,y,size,start:now-age,puffs:Array.from({length:type===16?6:22},()=>[rand(-.63,.48),rand(-.46,.36),rand(.18,.52)])});
   if(mist.length>9)mist.shift();
 }
 // A later burst can illuminate clouds left by earlier fireworks.
@@ -464,7 +534,9 @@ function reflection(cx,b,t,a,r){
   ctx.save();clipWater(ctx);
   glow(cx,water+depth*.39,spread*1.8,b.primary,a*.26,depth/(spread*2.75));
   ctx.fillStyle=b.primary;
-  for(const [u,offset,len,luma,phase] of ripples){
+  const stride=b.type===16?4:1;
+  for(let i=0;i<ripples.length;i+=stride){
+    const [u,offset,len,luma,phase]=ripples[i];
     const py=water+depth*u, px=cx+offset*spread*(.68+u)+Math.sin(phase+now*2.5)*r*.045;
     const k=clamp(1-Math.abs(offset),0,1)*(.58+.42*Math.sin(phase+now*4));
     ctx.globalAlpha=clamp(a*luma*k*.84,0,1);
@@ -478,9 +550,10 @@ function burst(b){
   const t=now-b.start;if(t>b.duration)return false;
   const x=W*b.x,y=horizon*b.y,r=scale*.295*b.size;
   const flash=Math.exp(-t*7)*(reduced?.25:1),a=clamp(1-t/b.duration,0,1);
-  const golden=b.type===0||b.type===5||b.type===7, glitter=golden||b.extra===2;
+  const golden=b.type===0||b.type===5||b.type===7||b.type===11, glitter=golden||b.extra===2||b.type===15;
   let strength=a*.79+flash*.51;
   if(b.type===8&&t<.45)strength=flash*.38;
+  if(b.type===17)strength*=clamp(Math.abs(t-.86)*3-.24,.04,1);
   if(strength>.015)reflection(x,b,t,strength,r);
   // Subtle spill on the riverbank and handrail.
   glow(x,horizon,r*2.4,b.primary,flash*.14,.55);
@@ -503,14 +576,20 @@ function burst(b){
       const v=age-j*tail/steps,k=1-Math.exp(-v*p.drag),depth=1/(1-.146*p.dz*k);
       const drift=b.wind*(v+p.delay)**2;
       const sway=p.leaf?.13*Math.sin(v*4.3+p.phase)*k:.008*Math.sin(v*5+p.phase)*v;
-      const sx=x+r*(p.ox+p.dx*k*depth-drift+sway);
-      const sy=y+r*(p.oy+p.dy*k*depth+p.gravity*v*v+(p.leaf?.045*Math.sin(6*v+p.phase)*k:0));
+      let sx=x+r*(p.ox+p.dx*k*depth-drift+sway);
+      let sy=y+r*(p.oy+p.dy*k*depth+p.gravity*v*v+(p.leaf?.045*Math.sin(6*v+p.phase)*k:0));
+      if(p.loop){
+        const angle=p.phase+p.turn*v*p.rate,amp=p.loop*k;
+        sx+=r*amp*Math.sin(angle);
+        sy+=r*amp*Math.cos(angle*.87)*.76;
+      }
       const progress=v/p.life;
       let lum=clamp((1-progress)*4.5,0,1)*clamp((horizon*.957-sy)/(r*.2),0,1)*p.power*depth;
       const twinkle=.5+.5*Math.sin(p.phase+v*(17+2*p.phase));
       if(b.type===4||b.extra===3)lum*=.055+.945*twinkle**3;
       if(p.leaf)lum*=.58+.4*Math.sin(6*v+p.phase);
-      const color=b.extra===1&&progress>.51?(b.primary==='#538cff'?'#ffc574':'#88baff'):p.color;
+      if(p.revive)lum*=clamp((.64-v)*6,0,1)+clamp((v-p.revive)*9,0,1);
+      const color=b.extra===1&&progress>.51?(b.primary==='#538cff'?'#ffc574':'#88baff'):p.revive&&v>p.revive?b.alt:p.color;
       if(j===0&&lum>0){
         const power=lum*(golden?.52+.48*twinkle:1);
         const dot=clamp(r*.009,1,2.3)*p.power*depth*(b.type===1?1.38:1);
@@ -536,15 +615,19 @@ function burst(b){
 function sequence(){
   const finale=now<finaleUntil||remaining>0&&remaining<10000;
   if(finale){
-    const ids=[0,1,8,5,6,3,7,5,8,4,0];
+    const ids=[0,1,8,5,6,14,3,7,15,5,8,4,0];
     launch(rand(.15,.85),rand(.27,.58),ids[beat%ids.length],rand(.59,1.06));next=now+.48;
   }else{
     const plans=[
       [[.69,.35,0,1.13],[.48,.55,1,.59,.52],[.88,.54,4,.31,.91]],
+      [[.5,.37,16,1.03],[.5,.28,14,.73,1.03]],
       [[.27,.43,2,.83],[.62,.36,5,1.08,.64]],
       [[.67,.43,3,.82],[.38,.44,9,.85,.38]],
+      [[.28,.35,11,.84],[.7,.4,13,.83,.48]],
       [[.42,.4,6,1.07],[.73,.45,7,.81,.69]],
       [[.33,.45,10,.71],[.61,.33,8,1.03,.62]],
+      [[.54,.38,17,1.01]],
+      [[.31,.42,12,.78],[.71,.37,15,.96,.54]],
       [[.53,.32,5,1.17],[.23,.54,1,.58,.59],[.81,.55,3,.5,.97]]
     ];
     for(const [x,y,type,size,d=0] of plans[beat%plans.length])launch(x+rand(-.033,.033),y+rand(-.035,.035),type,size,false,d);
