@@ -327,11 +327,16 @@ function renderSounds(){
       return Math.tanh(.67*(body+snap+roll));
     });
     if(i>=3)continue;
-    sample('lift'+i,.48,(t,n,m,l)=>{
-      const phase=TAU*((805+i*86)*t+410*t*t-191*t*t*t)+.18*Math.sin(47*t);
-      const whistle=Math.sin(phase)+.075*Math.sin(phase*2+.48);
-      const envelope=(1-Math.exp(-62*t))*Math.exp(-6.3*t)*(1-t/.48);
-      return whistle*envelope+.24*(m-l)*Math.exp(-39*t);
+    // A brief upward swoop, easing into a softer, slightly falling tip.
+    const span=.46+i*.025;
+    sample('lift'+i,span,t=>{
+      const u=t/span, start=490+i*48, sweep=966+i*44;
+      const phase=TAU*span*(start*u+sweep*(1.25*u*u-.5*u*u*u-.094*u**6));
+      const breath=phase+.12*Math.sin(39*t)+.052*Math.sin(86*t);
+      const tone=Math.sin(breath)+.095*(1-u)*Math.sin(2*breath+.24);
+      const attack=1-Math.exp(-t*66);
+      const fade=Math.cos(Math.PI*.5*clamp((u-.25)/.75,0,1))**2;
+      return tone*attack*fade;
     });
   }
   sample('swarm',1.94,(t,n,m,l)=>{
@@ -414,12 +419,12 @@ function shellSound(s,lift){
   const cut=7800-5680*depth;
   const near=1-depth;
   if(lift){
-    voice('launch',lag,.41*gain,(s.from-.5)*1.6,rand(.94,1.09),cut);
+    voice('launch',lag,.29*gain,(s.from-.5)*1.6,rand(.94,1.09),cut);
     // One soft rising accent per fan, with a quieter mix for simultaneous launches.
     if(!fan||s.ray===0){
-      const level=fan?.085:mode==='gala'?.037:.062;
-      const rate=clamp(1.02/s.duration,.89,1.18)*rand(.98,1.02);
-      voice('lift'+([12,13,16].includes(id)?2:id%2),lag+.022,level*gain,pan,rate,cut);
+      const level=fan?.23:mode==='gala'?.072:.136;
+      const rate=clamp(1.02/s.duration,.94,1.08)*rand(.98,1.02);
+      voice('lift'+([12,13,16].includes(id)?2:id%2),lag+.048,level*gain,pan,rate,cut);
     }
     return;
   }
