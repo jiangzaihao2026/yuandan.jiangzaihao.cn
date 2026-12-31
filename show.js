@@ -666,8 +666,11 @@ function compose(id){
 function playGala(id){
   if(onAir()){toast('跨年秀正在进行');return}
   if(recording){toast('请先结束录制');return}
-  gala={id,start:now,cues:compose(id),index:0};
+  startGala(id);
+}
+function startGala(id,midnight=false){
   beginSpecial('gala');
+  gala={id,start:now,cues:compose(id),index:0,midnight};
   if(id===5&&audio){
     level(shore,+$('airVol').value*.002);
     for(const source of voices)if(!source.gala)source.stop();
@@ -679,24 +682,37 @@ function playGala(id){
   sky.focus({preventScroll:true});
 }
 function advanceGala(){
+  if(gala.midnight){
+    const elapsed=eventTime();
+    if(Math.abs(elapsed-(now-gala.start))>.45){
+      // Rejoin the live timeline after a late arrival or a suspended tab.
+      shells=[];blasts=[];mist=[];gala.index=0;
+    }
+    gala.start=now-elapsed;
+  }
   const t=now-gala.start,total=galas[gala.id][1];
   if(t>=total){stopSpecial();return}
   if(gala.id===5&&t>=22&&!gala.hushed){
     gala.hushed=true;
     if(audio)level(shore,+$('airVol').value*.002);
   }
-  if(gala.id===5&&t>=3.32&&!gala.released){
+  if(gala.id===5&&t>=3.32&&t<22&&!gala.released){
     gala.released=true;
     if(audio)level(shore,+$('airVol').value/100);
   }
   while(gala.index<gala.cues.length&&gala.cues[gala.index].at<=t){
     const q=gala.cues[gala.index++],{x,y,type,size,pal,kind,flight,from,extra}=q;
+    const late=gala.midnight?Math.max(0,t-q.at):0;
+    if(late>flight+(kind==='finale'?4:.65))continue;
     const depth=clamp(.95-size*.52,.13,.84);
     const roll={seed:Math.random()*4294967296>>>0,depth,duration:flight||1,
       density:quality*(W<600?.65:.94)*(size<.7?.61:1),kind,theme:gala.id};
-    if(flight)launch(x,y,type,size,false,0,from,'',pal,extra,roll);
-    else{
-      explode(x,y,type,size,0,pal,extra,roll);
+    if(flight&&(late<flight||type===16)){
+      launch(x,y,type,size,false,-late,from,'',pal,extra,roll);
+      if(late>.18)for(const s of shells)if(s.start<now-.18)s.lit=true;
+    }else{
+      explode(x,y,type,size,late-flight,pal,extra,roll);
+      if(late-flight>.2)continue;
       shellSound({x,y,type,size:size*.72,pal,extra,roll},false);
     }
   }
@@ -812,6 +828,7 @@ let recording=false,tape=[],recordAt=0,mode='',timeline=[],origin=0,restoreAuto=
 function stopSpecial(){
   if(!mode&&!recording)return;
   if(mode==='gala'){
+    if(gala.midnight){skipGala=true;official=false;inShow=false}
     if(gala.id===5&&audio)level(shore,+$('airVol').value/100);
     sky.parentElement.classList.remove('gala-playing');
     sky.setAttribute('aria-label',gala.skyLabel);
@@ -853,7 +870,7 @@ $('sendWish').onclick=()=>{
 let held=null;
 sky.addEventListener('click',()=>{if(mode==='gala')stopSpecial()});
 sky.addEventListener('pointerdown',e=>{
-  if(mode==='gala'||!panel.hidden||e.button!==0||held)return;
+  if(inShow||mode==='gala'||!panel.hidden||e.button!==0||held)return;
   dismiss();sky.setPointerCapture(e.pointerId);
   held={id:e.pointerId,x:e.clientX/W,y:e.clientY/horizon,time:performance.now()};resume();
 });
@@ -865,50 +882,38 @@ sky.addEventListener('pointerup',e=>{
   held=null;next=now+3;
 });
 sky.addEventListener('lostpointercapture',()=>held=null);
-// Launch times in seconds relative to local midnight in Beijing.
-const score=[[-1,.5,.34,5,1.23],[1,.24,.46,0,.69],[1.4,.76,.46,0,.69],[5,.27,.49,16,.65],[5.25,.73,.49,16,.65],[8,.52,.34,6,1.15],[11,.35,.4,17,.84],[12,.68,.36,14,.89]];
-for(let i=0;i<25;i++)score.push([15+i*.96,.2+((i*7)%13)*.05,.31+i%4*.06,[8,3,2,15,1,12,9,4,13,7][i%10],.66+i%3*.14]);
-for(let i=0;i<22;i++)score.push([40+i*.67,.15+((i*5)%11)*.07,.25+i%3*.064,[0,11,5,0,5][i%5],.82+i%4*.106]);
-score.push([55,.5,.29,5,1.24]);
-let cursor=0,inShow=false,official=false,skipGala=reduced;
+// Both the Beijing midnight event and its rehearsal play the same gala.
+const newYearGala=5;
+const showLength=galas[newYearGala][1];
+let inShow=false,official=false,skipGala=reduced;
 function eventTime(){return (Date.now()-baseTime)/1000}
-function onAir(){const t=eventTime();return !skipGala&&t>=-10&&t<60}
+function onAir(){const t=eventTime();return !skipGala&&t>=-10&&t<showLength}
 setInterval(()=>{
   if(recording)modeLabel();
   if(onAir()&&!playing)resume();
 },500);
 function directShow(){
-  const wall=eventTime(),priority=!skipGala&&wall>=-10&&wall<60;
+  const priority=onAir();
   if(priority&&!official){
-    if(mode){const saved=recording;stopSpecial();if(saved)toast('录制已结束，已保留回放')}
-    menu(false);inShow=false;
+    const saved=recording;
+    if(mode)stopSpecial();
+    if(saved)toast('录制已结束，已保留回放');
+    official=true;menu(false);held=null;shells=[];blasts=[];mist=[];
+    endMode.hidden=false;modeLabel();
+  }else if(!priority&&official){
+    if(mode==='gala'&&gala.midnight)stopSpecial();
+    official=false;endMode.hidden=true;next=now+3;
   }
-  if(official!==priority){
-    official=priority;endMode.hidden=!official;
-    if(official)modeLabel();
-  }
-  const time=mode==='preview'?(performance.now()-origin)/1000:wall;
-  const live=priority||(((!skipGala&&automatic)||mode==='preview')&&time>=-30&&time<60);
-  if(live){
-    if(!inShow){cursor=0;shells=shells.filter(s=>s.manual)}
-    while(cursor<score.length&&score[cursor][0]<=time){
-      const [at,x,y,type,size]=score[cursor++];
-      if(at===-1){
-        // Recover the opener if loading or a background tab missed the ascent.
-        if(time<1){
-          launch(x,y,type,size);
-          const opener=shells[shells.length-1];
-          opener.duration=1;opener.zero=true;opener.lit=time>-.42;
-        }
-      }else if(time-at<.5)launch(x,y,type,size);
-    }
-    if(time>=-10&&time<0){
+  const countdown=official||mode==='preview';
+  if(countdown&&mode!=='gala'){
+    const time=official?eventTime():(performance.now()-origin)/1000;
+    if(time<0){
       ctx.save();ctx.fillStyle='#ffe5bc';ctx.textAlign='center';ctx.font='500 '+Math.min(W*.17,94)+'px Georgia,serif';
       ctx.globalAlpha=.84;ctx.fillText(String(Math.ceil(-time)),W*.5,horizon*.47);ctx.restore();
-    }
-  }else if(inShow){if(mode==='preview')stopSpecial();next=now+2}
-  inShow=live;
+    }else startGala(newYearGala,official);
+  }
   if(mode==='gala')advanceGala();
+  inShow=official||mode==='preview';
   if(recording&&(tape.length>=120||performance.now()-recordAt>=60000)){stopSpecial();toast('录制已完成')}
   if(mode==='replay'){
     while(timeline.length&&timeline[0].at<=performance.now()-origin){
@@ -917,11 +922,11 @@ function directShow(){
     }
     if(!timeline.length&&!shells.length)stopSpecial();
   }
-  return live;
+  return inShow;
 }
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!panel.hidden){menu(false);more.focus();return}
-  if(e.key==='Escape'&&official){endMode.click();return}
+  if(e.key==='Escape'&&official&&mode!=='gala'){endMode.click();return}
   if(e.key==='Escape'&&mode){stopSpecial();return}
   if(e.key==='Escape'&&!$('restore').hidden)clean(false);
   if(mode==='gala'){if(!e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();stopSpecial()}return}
@@ -966,20 +971,20 @@ function launch(x,y,type,size,manual=false,delay=0,from,wish='',pal=manual?palet
         pal,extra,wish:i===0?wish:"",start:now+delay+(reduced?0:sweep*(sun?.34:wing?.11:paired?.045:.085)),
         duration:reduced?.4:(sun?1.39:wing?1.07:paired?1.13:1.46)*len-.13*k*k});
     }
-    while(shells.length>48)shells.splice(shells.findIndex(s=>!s.zero),1);return;
+    while(shells.length>48)shells.shift();return;
   }
-  if(shells.length>=(shells.some(s=>s.type===16)?48:18))shells.splice(shells.findIndex(s=>!s.zero),1);
+  if(shells.length>=(shells.some(s=>s.type===16)?48:18))shells.shift();
   shells.push({x:clamp(x,.025,.975),y:clamp(y,.09,.79),from,roll,type,size,manual,pal,extra,wish,start:now+delay,duration:roll.duration});
 }
 function rocket(s){
-  const u=s.zero?1+(mode==='preview'?(performance.now()-origin)/1000:eventTime()):(now-s.start)/s.duration;if(u<0)return true;
+  const u=(now-s.start)/s.duration;if(u<0)return true;
   if(!s.lit){s.lit=true;if(s.type!==16||s.ray%2===0)shellSound(s,true)}
   if(s.wish&&u<1){
     ctx.save();ctx.textAlign='center';ctx.font='18px serif';ctx.fillStyle='#ffe5b9';
     ctx.globalAlpha=clamp(Math.min(u,1-u)*5,0,1);
     ctx.fillText(s.wish,W*.5,horizon*(s.y+(.976-s.y)*(1-u)**1.63)-18,W*.8);ctx.restore();
   }
-  if(u>=1){explode(s.x,s.y,s.type,s.size,s.zero?clamp(u-1,0,.85):0,s.pal,s.extra,s.roll);blasts[blasts.length-1].wish=s.wish;shellSound(s,false);return false}
+  if(u>=1){explode(s.x,s.y,s.type,s.size,0,s.pal,s.extra,s.roll);blasts[blasts.length-1].wish=s.wish;shellSound(s,false);return false}
   if(s.roll.kind==='finale'||(s.roll.kind==='crown'&&s.roll.theme===5&&s.duration>2.5)){
     const v=Math.min(1,u/.913),x=W*.5,y=horizon*(s.y+(.976-s.y)*(1-v)**1.68);
     const light=1-.49*Math.max(0,(u-.913)/.087);
@@ -1564,7 +1569,7 @@ img.onload=()=>{
     try{water=riverSurface()}catch(e){console.warn('Water surface unavailable',e)}
     requestAnimationFrame(landscape);
   }
-  if(automatic&&(remaining>30000||remaining< -60000)){
+  if(automatic&&(remaining>30000||remaining< -showLength*1000)){
     explode(.655,.36,0,1.14,.86);explode(.463,.556,1,.54,.45);explode(.86,.542,4,.32,.27);
     next=1.25;beat=1;
   }
