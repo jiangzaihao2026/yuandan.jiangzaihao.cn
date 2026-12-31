@@ -23,6 +23,143 @@ function toast(msg,time=1350){
 }
 function title(el,name){el.dataset.tip=name;el.setAttribute('aria-label',name)}
 function state(el,v){el.setAttribute('aria-pressed',String(v))}
+
+// Coordinates in the original 1670 x 942 photograph, independent of viewport cropping.
+const piers = [
+  [433,454,655],[469,495,660],[504,533,663],[551,583,666],
+  [627,664,670],[701,742,677],[817,872,686],[963,1034,701],
+  [1179,1276,720],[1515,1656,756]
+];
+function waterPath(){
+  const p=new Path2D();
+  p.moveTo(0,650);p.lineTo(414,650);p.lineTo(414,658);
+  for(const [l,r,bottom] of piers){
+    const edge=Math.max(658,bottom-75);
+    p.lineTo(l,edge);p.lineTo(l+(r-l)*.22,bottom);
+    p.lineTo(r-(r-l)*.22,bottom);p.lineTo(r,edge);
+  }
+  p.lineTo(1670,680);p.lineTo(1670,750);p.lineTo(0,899);p.closePath();
+  return p;
+}
+const riverMask=waterPath();
+function clipWater(g){
+  const {x,y,w,h}=frame;
+  g.translate(x,y);g.scale(w/1670,h/942);g.clip(riverMask);
+  g.setTransform(dpr,0,0,dpr,0,0);
+}
+
+// The visible surface is sampled from the immutable plate, never from a previous frame.
+// Interpolate wave displacements along each scan line. Narrow crests travel faster
+// than the broad current, breaking up the lamp reflections without shifting the bank.
+function riverSurface(){
+  const surface=document.createElement('canvas'), sw=1670, sh=254;
+  surface.width=sw;surface.height=sh;
+  const g=surface.getContext('2d',{willReadFrequently:true});
+  g.drawImage(img,0,648,sw,sh,0,0,sw,sh);
+  const pixels=g.getImageData(0,0,sw,sh), src=pixels.data.slice(), dst=pixels.data;
+  const mask=new Float32Array(sw*sh);
+  for(let j=0;j<sh;j++){
+    for(let i=0;i<sw;i++){
+      const v=j+648;
+      let gap=Math.min(i,sw-1-i,v-(i<414?650:658),899-i*.0895-v);
+      for(const [l,r,b] of piers){
+        if(i>l-18&&i<r+18&&v<b+18)gap=Math.min(gap,Math.max(l-i,i-r,v-b));
+      }
+      mask[j*sw+i]=clamp(gap/16,0,1);
+    }
+  }
+  return function paint(t){
+    const {x,y,w,h}=frame;
+    const left=Math.max(0,Math.floor(-x*sw/w)-1),right=Math.min(sw-1,Math.ceil((W-x)*sw/w)+1);
+    for(let j=2;j<sh-2;j++){
+      const depth=j/250, power=.43+depth*.97, z=230*Math.log(1+j/103);
+      let dx=0,dy=0;
+      const end=Math.min(right,Math.ceil((251-j)/.0895));
+      for(let i=left;i<end+10;i+=10){
+        const a=.026*i-.31*z-1.24*t, b=.063*i+.57*z-1.67*t, c=.013*i-.103*z-.68*t;
+        const X=power*(4.6*Math.sin(a+.62*Math.sin(c))+2.6*Math.sin(b)+3.9*Math.sin(c));
+        const Y=power*(1.14*Math.sin(c*1.43+.3*Math.sin(b))+.72*Math.cos(a)+.41*Math.sin(b));
+        const stepX=(X-dx)*.1, stepY=(Y-dy)*.1;
+        if(i>left)for(let k=i-10;k<Math.min(i,end);k++,dx+=stepX,dy+=stepY){
+          const pos=j*sw+k, fade=mask[pos]; if(!fade)continue;
+          const sx=k+dx*fade, sy=j+dy*fade, ix=sx|0, iy=sy|0;
+          const p=(iy*sw+ix)*4, u=sx-ix,v=sy-iy;
+          const A=(1-u)*(1-v),B=u*(1-v),C=(1-u)*v,D=u*v;
+          for(let channel=0;channel<3;channel++){
+            const q=p+channel;
+            dst[pos*4+channel]=A*src[q]+B*src[q+4]+C*src[q+sw*4]+D*src[q+sw*4+4];
+          }
+        }
+        dx=X;dy=Y;
+      }
+    }
+    g.putImageData(pixels,0,0);
+    bg.save();clipWater(bg);
+    bg.drawImage(surface,x,y+648*h/942,w,sh*h/942);
+    bg.restore();
+  };
+}
+
+// A stable field of faint stars, with subtle independent atmospheric scintillation.
+let seed=20270101;
+function seeded(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const stars=Array.from({length:345},()=>[seeded(),seeded(),seeded()**3,seeded()*TAU]);
+function lunarDisc(){
+  const c=document.createElement('canvas');c.width=c.height=256;
+  const g=c.getContext('2d'), tex=g.createImageData(256,256);
+  // Project a lit sphere, approximately 41% illuminated at midnight in China.
+  const sunZ=2*.41-1, sunX=-Math.sqrt(1-sunZ*sunZ);
+  for(let i=0;i<65536;i++){
+    const x=(i%256-127.5)/126,y=((i>>8)-127.5)/126,z2=1-x*x-y*y;
+    if(z2<0)continue;
+    const z=Math.sqrt(z2), light=Math.max(0,x*sunX+z*sunZ);
+    const maria=.9+.067*Math.sin(14*x+Math.sin(y*12))*Math.cos(y*9)+.05*Math.sin(27*y+18*x+2*Math.cos(18*x+9*y)+Math.sin(31*y))+.13*(seeded()-.5);
+    const intensity=maria*(.06+1.17*light**.26);
+    tex.data.set([255*intensity,248*intensity+3,224*intensity+12,light>0?255:42],i*4);
+  }
+  g.putImageData(tex,0,0);return c;
+}
+const moon=lunarDisc(), backdrop=document.createElement('canvas');
+let water, lastWater=-1,lastSky=-1,elapsed=0,previous=0;
+function captureSky(){
+  backdrop.width=photo.width;backdrop.height=Math.max(1,Math.floor((frame.y+frame.h*.495)*dpr));
+  backdrop.getContext('2d').drawImage(photo,0,0);
+  lastSky=lastWater=-1;
+}
+function nightSky(t){
+  const ceiling=backdrop.height/dpr;
+  bg.drawImage(backdrop,0,0,W,ceiling);
+  bg.save();
+  bg.fillStyle='#e1eaff';
+  const count=Math.min(stars.length,Math.floor(W*ceiling/2300));
+  const u=(.205+t/720)%1, mx=W*u,my=ceiling*(.8-.5*Math.sin(Math.PI*u));
+  const radius=clamp(Math.min(W,H)*.021,8,23);
+  for(let i=0;i<count;i++){
+    const [x,y,s,p]=stars[i],px=x*W,py=y*ceiling;
+    if(Math.hypot(px-mx,py-my)<radius*1.2)continue;
+    bg.globalAlpha=(.19+.41*s)*(.78+.22*Math.sin(t*(.55+s)+p))*(1-y*y*.84);
+    bg.beginPath();bg.arc(px,py,.39+s*.54,0,TAU);bg.fill();
+  }
+  bg.globalAlpha=clamp(Math.min(u,1-u)*16,0,1);
+  bg.translate(mx,my);bg.rotate(-.64+u*1.18);
+  const halo=bg.createRadialGradient(0,0,0,0,0,radius*4.7);
+  halo.addColorStop(0,'#ffefcc40');halo.addColorStop(.23,'#f5e9cf21');halo.addColorStop(.5,'#c1d1ff0a');halo.addColorStop(1,'#b3d7ff00');
+  bg.fillStyle=halo;bg.fillRect(-radius*5,-radius*5,radius*10,radius*10);
+  bg.drawImage(moon,-radius,-radius,2*radius,2*radius);
+  bg.restore();
+}
+function landscape(ms){
+  if(document.hidden){previous=0;return}
+  if(previous)elapsed+=Math.min(.2,(ms-previous)/1000);
+  previous=ms;
+  if(elapsed-lastSky>=.1){nightSky(elapsed);lastSky=elapsed}
+  if(water&&elapsed-lastWater>=.035){water(elapsed);lastWater=elapsed}
+  if(!reduced)requestAnimationFrame(landscape);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&img.naturalWidth&&!previous&&!reduced)requestAnimationFrame(landscape);
+});
+
 function resize(){
   W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(3200000/(W*H)));
   [photo,sky].forEach(c=>{c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.getContext('2d').setTransform(dpr,0,0,dpr,0,0)});
@@ -44,6 +181,7 @@ function resize(){
     g.addColorStop(0,'#08061600');g.addColorStop(1,'#080616');
     bg.fillStyle=g;bg.fillRect(0,h+y-40,W,42);
   }
+  captureSky();if(reduced)nightSky(0);
 }
 function logo(){
   for(let i=0;i<18;i++){
@@ -199,10 +337,9 @@ function explode(x,y,type,size,age=0){
 const ripples=Array.from({length:455},()=>[Math.random(),(Math.random()+Math.random()+Math.random()-1.5),rand(.022,.19),rand(.13,1),rand(0,TAU)]);
 function reflection(cx,b,t,a,r){
   const {x,y,w,h}=frame;
-  const water=y+h*.692,depth=h*.31,spread=r*(.42+.12*Math.sin(t*2));
-  ctx.save();ctx.beginPath();
-  ctx.moveTo(x,water);ctx.lineTo(x+w,water);ctx.lineTo(x+w,y+h*.792);ctx.lineTo(x,y+h*.958);ctx.closePath();ctx.clip();
-  glow(cx,water+depth*.45,spread*1.8,b.primary,a*.26,depth/(spread*1.48));
+  const water=y+h*(.697+.097*(cx-x)/w),depth=h*.27,spread=r*(.42+.12*Math.sin(t*2));
+  ctx.save();clipWater(ctx);
+  glow(cx,water+depth*.39,spread*1.8,b.primary,a*.26,depth/(spread*2.75));
   ctx.fillStyle=b.primary;
   for(const [u,offset,len,luma,phase] of ripples){
     const py=water+depth*u, px=cx+offset*spread*(.68+u)+Math.sin(phase+now*2.5)*r*.045;
@@ -293,6 +430,10 @@ window.addEventListener('resize',resize);
 document.addEventListener('visibilitychange',resume);
 img.onload=()=>{
   resize();
+  if(!reduced){
+    try{water=riverSurface()}catch(e){console.warn('Water surface unavailable',e)}
+    requestAnimationFrame(landscape);
+  }
   if(automatic){
     explode(.655,.36,0,1.14,.86);explode(.463,.556,1,.54,.45);explode(.86,.542,4,.32,.27);
     next=1.25;beat=1;
