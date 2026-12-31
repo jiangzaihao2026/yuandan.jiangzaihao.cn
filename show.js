@@ -111,15 +111,27 @@ const stars=Array.from({length:345},()=>[seeded(),seeded(),seeded()**3,seeded()*
 function lunarDisc(){
   const c=document.createElement('canvas');c.width=c.height=256;
   const g=c.getContext('2d'), tex=g.createImageData(256,256);
-  // Project a lit sphere, approximately 41% illuminated at midnight in China.
+  // Approximate the near-side maria in projected lunar coordinates.
+  const maria=[[-.60,-.14,.23,.43],[-.25,-.46,.33,.24],[-.48,.31,.21,.18],
+    [-.22,.22,.16,.23],[.18,-.37,.18,.17],[.38,-.13,.22,.17],[.72,-.29,.115,.13]];
   const sunZ=2*.41-1, sunX=-Math.sqrt(1-sunZ*sunZ);
   for(let i=0;i<65536;i++){
     const x=(i%256-127.5)/126,y=((i>>8)-127.5)/126,z2=1-x*x-y*y;
     if(z2<0)continue;
-    const z=Math.sqrt(z2), light=Math.max(0,x*sunX+z*sunZ);
-    const maria=.9+.067*Math.sin(14*x+Math.sin(y*12))*Math.cos(y*9)+.05*Math.sin(27*y+18*x+2*Math.cos(18*x+9*y)+Math.sin(31*y))+.13*(seeded()-.5);
-    const intensity=maria*(.06+1.17*light**.26);
-    tex.data.set([255*intensity,248*intensity+3,224*intensity+12,255*Math.min(1,light*27)],i*4);
+    const z=Math.sqrt(z2), mu=x*sunX+z*sunZ;
+    const rough=.055*Math.sin(31*x+Math.sin(16*y)*3)*Math.sin(26*y+5*x)+.035*(seeded()-.5);
+    let sea=0;
+    for(const [a,b,w,h] of maria){
+      const d=((x-a+rough)/w)**2+((y-b-rough)/h)**2;
+      sea=Math.max(sea,clamp((1.25-d)*1.7,0,1));
+    }
+    const albedo=(1-.23*sea+rough)*(.81+.19*z);
+    const day=clamp((mu+rough*.47+.083)/.20,0,1);
+    const light=day*day*(3-2*day)*(.50+.62*Math.sqrt(Math.max(0,mu)));
+    // Faint, cool earthshine adds to the sky without punching a black disc in it.
+    const night=(1-day)*(.58+.42*z);
+    tex.data.set([albedo*(255*light+9*night),albedo*(247*light+11*night),
+      albedo*(228*light+16*night),255*clamp(z2*32,0,1)],i*4);
   }
   g.putImageData(tex,0,0);return c;
 }
@@ -136,20 +148,29 @@ function nightSky(t){
   bg.save();
   bg.fillStyle='#e1eaff';
   const count=Math.min(stars.length,Math.floor(W*ceiling/2300));
-  const u=(.205+t/720)%1, mx=W*u,my=ceiling*(.8-.5*Math.sin(Math.PI*u));
-  const radius=clamp(Math.min(W,H)*.021,8,23);
+  // Stylized Beijing-time sky. Keep the moon in view at midnight across reloads.
+  const hour=((Date.now()-baseTime)/3600000%24+24)%24;
+  const u=.5+.29*Math.sin((hour-5)*TAU/24);
+  const radius=clamp(Math.min(W,H)*.01575,6,17.25);
+  const mx=W*u,my=Math.max(88+radius,ceiling*(.30+2.45*(u-.5)**2));
   for(let i=0;i<count;i++){
     const [x,y,s,p]=stars[i],px=x*W,py=y*ceiling;
+    if((px-mx)**2+(py-my)**2<(radius+1)**2)continue;
     bg.globalAlpha=(.19+.41*s)*(.78+.22*Math.sin(t*(.55+s)+p))*(1-y*y*.84);
     bg.beginPath();bg.arc(px,py,.39+s*.54,0,TAU);bg.fill();
   }
   // Only add light to the original sky. Never paint a dark lunar silhouette.
   bg.globalCompositeOperation="screen";
-  bg.globalAlpha=clamp(Math.min(u,1-u)*16,0,1);
-  bg.translate(mx,my);bg.rotate(-.64+u*1.18);
+  bg.globalAlpha=1;
+  bg.imageSmoothingQuality='high';
+  bg.translate(mx,my);bg.rotate(-.67+u*1.18);
+  bg.save();
+  bg.translate(-radius*.42,0);
   const halo=bg.createRadialGradient(0,0,0,0,0,radius*4.7);
-  halo.addColorStop(0,'#ffefcc40');halo.addColorStop(.23,'#f5e9cf21');halo.addColorStop(.5,'#c1d1ff0a');halo.addColorStop(1,'#b3d7ff00');
+  halo.addColorStop(0,'#fff0d32b');halo.addColorStop(.18,'#f5e9cf14');
+  halo.addColorStop(.44,'#ccd9ff07');halo.addColorStop(1,'#b3d7ff00');
   bg.fillStyle=halo;bg.fillRect(-radius*5,-radius*5,radius*10,radius*10);
+  bg.restore();
   bg.drawImage(moon,-radius,-radius,2*radius,2*radius);
   bg.restore();
 }
